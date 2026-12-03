@@ -213,6 +213,7 @@ async function pickFreeTopic(trimmedTopic, prepared, {
       out.candidatesEvaluated = aceptado.rank;
       const juez = topicCheck ? ` | tema: ${topicVerdict || 'sin veredicto'}` : '';
       out.matchReason = `${aceptado.zone} score=${aceptado.score.toFixed(3)} (candidato #${aceptado.rank})${juez}`;
+      out.topicVerdict = topicCheck ? (topicVerdict || null) : null;
       console.log(
         `[MATCH ${aceptado.zone}] "${out.article.title}" | Score: ${aceptado.score.toFixed(3)} | ` +
         `${entry.tier} ${out.ageHours} h imp=${entry.importance} puntaje=${entry.score.toFixed(1)} | candidato #${aceptado.rank}${juez}`
@@ -364,6 +365,8 @@ async function pickBestArticlePerTopic(topics = [], options = {}) {
       candidatesEvaluated: picked.candidatesEvaluated,
       tier: article ? picked.tier : null,
       ageHours: article ? picked.ageHours : null,
+      // Veredicto del juez de tema ('SI' | 'PARCIAL' | null): ordena las notas dentro del digest (digestOrder.js).
+      topicVerdict: article ? (picked.topicVerdict || null) : null,
     });
   }
 

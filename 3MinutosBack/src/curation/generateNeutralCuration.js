@@ -229,6 +229,9 @@ async function generateNeutralCuration(articleId, options = {}) {
             '- Cada fecha, hora, rival, lugar o cifra que escribas tiene que pertenecer AL MISMO hecho del que habla la noticia. Si el texto menciona otro evento (un amistoso futuro, otro partido, otra causa), no le pases sus datos al hecho principal: o lo dejás afuera o aclarás que es otra cosa.\n' +
             '  Mal: "River se prepara para Lanús. El partido se jugará el 19 de enero contra el equipo de Messi." (el 19 de enero es OTRO partido, un amistoso)\n' +
             '  Bien: "River se prepara para el cruce con Lanús por los playoffs."\n' +
+            '- Si el título original nombra a una persona, equipo o institución conocida (Messi, River, Milei, la AFA), ese nombre tiene que quedar en neutralTitle o en neutralLead, aunque no sea el protagonista: muchas veces es la razón por la que la nota le interesa al lector.\n' +
+            '  Mal: "Eldense fue eliminado de la Copa del Rey ante Tenerife" (el original decía "El Eldense de Lionel Messi...")\n' +
+            '  Bien: "El Eldense, club de Messi, quedó afuera de la Copa del Rey"\n' +
             '- El texto de la fuente puede traer pegados epígrafes de fotos, créditos ("(Olé: Nico Berardo)", "(Prensa River)", "Foto: ..."), avisos de suscripción, "Mirá también" o resúmenes de notas relacionadas. No son parte de la noticia: ignoralos.\n' +
             '- Neutral no significa suavizar hechos graves: significa contarlos sin tomar partido.\n' +
             '- Eliminá adjetivos cargados, tono partidario, dramatización, bajada ideológica, épica, sarcasmo, acusaciones no atribuidas y clickbait.\n' +

@@ -214,4 +214,5 @@ test('el prompt pide no mezclar datos de otro evento e ignorar epígrafes', asyn
   const sistema = pedidosIA[0].input.find((m) => m.role === 'system').content;
   assert.match(sistema, /pertenecer AL MISMO hecho/);
   assert.match(sistema, /epígrafes de fotos/);
+  assert.match(sistema, /ese nombre tiene que quedar en neutralTitle o en neutralLead/);
 });

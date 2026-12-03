@@ -226,3 +226,16 @@ test('si la curación con IA falla, los textos de respaldo salen en texto plano 
     curacion = async (id) => ({ neutralTitle: `Titulo ${id}`, neutralLead: `Bajada ${id}`, neutralSummary: `Resumen ${id}`, cached: false, neutralityScore: 80, politicalBiasRisk: 'low' });
   }
 });
+
+// ================================================================ orden dentro del digest (digestOrder.js)
+test('las notas salen ordenadas de la más interesante a la menos: la de costado (PARCIAL) del primer tema baja al final', async () => {
+  picks = [
+    pick('Messi', { topicVerdict: 'PARCIAL', ageHours: 15.8, article: { importanceScore: 50 } }),
+    pick('River Plate', { topicVerdict: 'SI', ageHours: 13.9, article: { importanceScore: 65 } }),
+    pick('Milei', { topicVerdict: 'SI', ageHours: 3.4, article: { importanceScore: 70 } }),
+  ];
+  const { items } = await buildUserNewsDigest({ topics: ['Messi', 'River Plate', 'Milei'] });
+  assert.deepEqual(items.map((i) => i.topic), ['Milei', 'River Plate', 'Messi']);
+  assert.equal(items[2].topicVerdict, 'PARCIAL');
+  assert.equal(items[0].importance, 70);
+});

@@ -22,6 +22,7 @@
  * El acceso a Mongo y al motor llega por `rebuild` y `persist`, así todo esto se prueba sin base de datos.
  */
 
+const { orderDigestItems } = require('./digestOrder');
 const { MAX_ARTICLE_AGE_HOURS } = require('./freshness');
 const { ageHoursOf, MAX_FUTURE_SKEW_HOURS, normalizeText } = require('./eligibility');
 
@@ -137,7 +138,8 @@ async function refreshStaleItems(stored, { now = Date.now(), rebuild } = {}) {
   const usable = replacements.filter((r) => r && staleReason(r, now) === null);
   const merged = mergeReplacements(items, stale.map((s) => s.index), usable);
 
-  result.digest = withItems(stored, shape, merged.items);
+  // Una reposición puede ser más floja que la nota que reemplazó: se vuelve a ordenar (ver digestOrder.js).
+  result.digest = withItems(stored, shape, orderDigestItems(merged.items));
   result.changed = true;
   result.replaced = merged.replaced;
   result.dropped = merged.dropped;

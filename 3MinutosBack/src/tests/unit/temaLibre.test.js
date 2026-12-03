@@ -921,3 +921,18 @@ test('concurrencyGate: un tope inválido (0, negativo, NaN) se toma como 1', asy
     await Promise.all(pedidas);
   }
 });
+
+// ================================================================ veredicto del juez en el resultado (ordena el digest)
+test('el veredicto del juez de tema viaja en el resultado: SI, PARCIAL (segunda pasada) o null sin juez', async () => {
+  const una = nota({ title: 'Boca ganó en la Bombonera' });
+  const si = await correr(['boca'], { busqueda: busquedaFalsa({ boca: [una] }), juezTema: juezTemaFalso(() => 'SI') });
+  assert.equal(si.resultados[0].topicVerdict, 'SI');
+
+  const otra = nota({ title: 'Un hincha de Boca en la Fórmula 1' });
+  const parcial = await correr(['boca'], { busqueda: busquedaFalsa({ boca: [otra] }), juezTema: juezTemaFalso(() => 'PARCIAL') });
+  assert.equal(parcial.resultados[0].article.url, otra.url);
+  assert.equal(parcial.resultados[0].topicVerdict, 'PARCIAL');
+
+  const sinJuez = await correr(['boca'], { busqueda: busquedaFalsa({ boca: [nota({ title: 'Boca empató' })] }) });
+  assert.equal(sinJuez.resultados[0].topicVerdict, null);
+});

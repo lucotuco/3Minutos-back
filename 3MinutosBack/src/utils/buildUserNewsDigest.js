@@ -1,5 +1,6 @@
 const { pickBestArticlePerTopic }    = require('../utils/pickBestArticlePerTopic');
 const { generateNeutralCuration }    = require('../curation/generateNeutralCuration');
+const { orderDigestItems } = require('./digestOrder');
 const { startTimer, timeAsync }      = require('./timing');
 const { toPlainText, firstReadableText } = require('./plainText');
 
@@ -161,12 +162,15 @@ async function buildUserNewsDigest({
           // La edad al abrir el digest se vuelve a medir con publishedAt (staleDigest.js).
           tier:             pick.tier || null,
           ageHoursAtPick:   pick.ageHours ?? null,
+          // Para ordenar las notas dentro del digest (digestOrder.js).
+          topicVerdict:     pick.topicVerdict || null,
+          importance:       pick.article.importanceScore ?? null,
         };
       })
     );
 
-    // Filtrar items sin artículo (null items)
-    const validItems = items.filter((i) => i.articleId !== null);
+    // Filtrar items sin artículo (null items) y ordenar: la nota más interesante arriba (ver digestOrder.js).
+    const validItems = orderDigestItems(items.filter((i) => i.articleId !== null));
     const nullItems  = items.filter((i) => i.articleId === null);
 
     const newCurations      = validItems.filter((i) => !i.cached && !i.curationFallback).length;

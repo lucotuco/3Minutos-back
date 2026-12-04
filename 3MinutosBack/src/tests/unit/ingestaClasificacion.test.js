@@ -243,3 +243,61 @@ test('todo subtema oficial, dicho por la IA, deja a la nota en SU categoría (si
     assert.equal(n.category, TOPIC_TO_CATEGORY.get(subtemas[i]));
   });
 });
+
+// ---------------------------------------------------------------- subtemas forzados (casos reales de noviembre 2026)
+/** Como clasificar(), pero con título y resumen propios para cada nota. */
+async function clasificarNotas(pares) {
+  instalarStub('config/openai.js', {
+    OPENAI_MODEL: 'test',
+    openaiReview: { responses: { parse: async () => ({ output_parsed: { reviews: pares.map(([, r]) => r) } }) } },
+  });
+  instalarStub('models/GlobalContext.js', { findOne: () => ({ sort: async () => null }) });
+  const archivo = require.resolve(path.join(SRC, 'ingestion', 'reviewArticlesWithAIBatch.js'));
+  delete require.cache[archivo];
+  const { reviewArticlesWithAIBatch } = require(archivo);
+  return reviewArticlesWithAIBatch(pares.map(([nota]) => ({ rawSummary: '', sourceName: 'Medio', ...nota })));
+}
+
+const internacional = (id, geoScope) => review(id, { category: 'Internacional', topic: 'Medio Oriente', geoScope });
+
+test('"Medio Oriente" de otra región pasa a la región del país (o a Geopolítica)', async () => {
+  const notas = await clasificarNotas([
+    [{ title: 'Mueren cinco personas en un accidente de autobús en Siberia' }, internacional(0, 'Rusia')],
+    [{ title: 'Detención de la alcaldesa de Valle de Bravo pone bajo escrutinio su relación política' }, internacional(1, 'México')],
+    [{ title: 'Taiwán cuestionó a Argentina, Bolivia y Uruguay por limitar la cooperación' }, internacional(2, 'Taiwán')],
+    [{ title: 'UNICEF denuncia el impacto devastador sobre la infancia en Birmania' }, internacional(3, 'Birmania')],
+  ]);
+  assert.deepEqual(notas.map((n) => n.topic), ['Europa', 'América Latina', 'Geopolítica', 'Geopolítica']);
+  assert.ok(notas.every((n) => n.category === 'Internacional'));
+});
+
+test('"Medio Oriente" de verdad se queda, aunque el país sea EEUU o venga sin país', async () => {
+  const notas = await clasificarNotas([
+    [{ title: 'EEUU dice que atacó un buque iraní que colocaba minas en el estrecho de Ormuz' }, internacional(0, 'Estados Unidos')],
+    [{ title: 'EEUU exige el desarme de Hamás tras el plan para Gaza' }, internacional(1, 'Global')],
+    [{ title: 'Colonos incendian dos iglesias en Cisjordania' }, internacional(2, 'Israel')],
+    [{ title: 'Informe de la ONU sobre posibles crímenes', rawSummary: 'Posibles crímenes de lesa humanidad de Israel en el Líbano' }, internacional(3, 'Suiza')],
+  ]);
+  assert.deepEqual(notas.map((n) => n.topic), ['Medio Oriente', 'Medio Oriente', 'Medio Oriente', 'Medio Oriente']);
+});
+
+test('"Emprendedores" de jubilaciones, ANSES o salarios pasa a la etiqueta libre "Trabajo y Jubilaciones"', async () => {
+  const economia = (id) => review(id, { category: 'Economía', topic: 'Emprendedores', geoScope: 'Argentina' });
+  const notas = await clasificarNotas([
+    [{ title: 'Quiénes cobran ANSES hoy, 24 de noviembre de 2026' }, economia(0)],
+    [{ title: 'Aguinaldo de los metalúrgicos: cómo lo van a cobrar y cuándo' }, economia(1)],
+    [{ title: 'Jubilados y ANSES: quiénes pueden reclamar el reajuste de haberes' }, economia(2)],
+    [{ title: 'Un emprendedor argentino fue reconocido por su tecnología para detectar incendios' }, economia(3)],
+  ]);
+  assert.deepEqual(notas.map((n) => n.topic), ['Trabajo y Jubilaciones', 'Trabajo y Jubilaciones', 'Trabajo y Jubilaciones', 'Emprendedores']);
+  assert.ok(notas.every((n) => n.category === 'Economía'));
+});
+
+test('el prompt define los subtemas que más se confunden y prefiere etiqueta libre a forzar', async () => {
+  const { llamada } = await payloadEnviado([{ title: 'A', rawSummary: 'x', sourceName: 'M' }]);
+  const sistema = llamada.input.find((m) => m.role === 'system').content;
+  assert.match(sistema, /"Medio Oriente": Israel, Palestina/);
+  assert.match(sistema, /etiqueta libre "Trabajo y Jubilaciones"/);
+  assert.match(sistema, /etiqueta libre "Ciberseguridad"/);
+  assert.match(sistema, /preferí una etiqueta libre antes que forzarla/);
+});

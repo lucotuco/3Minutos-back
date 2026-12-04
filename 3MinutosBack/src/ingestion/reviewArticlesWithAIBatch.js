@@ -72,6 +72,61 @@ function buildArticlePayload(article = {}, index) {
   };
 }
 
+// ---------------------------------------------------------------- correcciones de subtemas que la IA fuerza
+// Aun con las definiciones del prompt, la IA a veces mete en un subtema oficial una nota que no le corresponde (noviembre
+// 2026: la mitad de lo entregado como "Medio Oriente" era de Siberia, México, Taiwán o Birmania, y "Emprendedores" se
+// llenaba de ANSES y aguinaldos). Un subtema oficial lo lee el motor tal cual, así que estas dos correcciones baratas
+// van después de la IA.
+
+const MIDDLE_EAST_COUNTRIES = new Set([
+  'israel', 'palestina', 'gaza', 'cisjordania', 'iran', 'irak', 'siria', 'libano', 'yemen', 'jordania',
+  'arabia saudita', 'emiratos arabes unidos', 'qatar', 'catar', 'kuwait', 'bahrein', 'oman', 'egipto', 'turquia',
+]);
+const MIDDLE_EAST_WORDS = /\b(israel\w*|gaza|cisjordania|palestin\w*|hamas|hezbola|hezbollah|iran\w*|irak|siria|libano|yemen|hutie?s|ormuz|teheran|jerusalen|arabia saudita|golfo persico|netanyahu)\b/;
+const LATAM_COUNTRIES = new Set([
+  'brasil', 'chile', 'uruguay', 'peru', 'colombia', 'mexico', 'venezuela', 'bolivia', 'paraguay', 'ecuador', 'cuba',
+  'costa rica', 'panama', 'guatemala', 'honduras', 'el salvador', 'nicaragua', 'republica dominicana', 'puerto rico',
+]);
+const EUROPE_COUNTRIES = new Set([
+  'espana', 'francia', 'italia', 'reino unido', 'alemania', 'rusia', 'ucrania', 'portugal', 'paises bajos', 'belgica',
+  'suiza', 'austria', 'polonia', 'grecia', 'suecia', 'noruega', 'dinamarca', 'finlandia', 'irlanda', 'hungria',
+  'rumania', 'serbia', 'bielorrusia', 'vaticano', 'union europea',
+]);
+const WORK_AND_PENSIONS = /\b(anses|jubilad\w*|jubilaci\w*|pension\w*|aguinaldo|asignacion universal|auh|haberes|salari\w*|sueldo\w*|paritaria\w*|empleadas domesticas|desempleo|despidos?|empleo|laboral\w*|trabajo en blanco)\b/;
+
+function plain(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+/** Región (subtema de Internacional) de un país, o null si no es de ninguna de las cuatro. */
+function regionOfCountry(geoScope) {
+  const country = plain(geoScope);
+  if (MIDDLE_EAST_COUNTRIES.has(country)) return 'Medio Oriente';
+  if (LATAM_COUNTRIES.has(country)) return 'América Latina';
+  if (EUROPE_COUNTRIES.has(country)) return 'Europa';
+  if (country === 'estados unidos' || country === 'eeuu') return 'EEUU';
+  return null;
+}
+
+/**
+ * Corrige el subtema cuando contradice a la nota. Devuelve el subtema que corresponde (o el mismo).
+ *   - "Medio Oriente" fuera de Medio Oriente: si ni el país (geoScope) ni el texto son de la región, va a la región del
+ *     país (América Latina, Europa, EEUU) o a "Geopolítica".
+ *   - "Emprendedores" que en realidad es de jubilaciones, ANSES, salarios o empleo: "Trabajo y Jubilaciones".
+ */
+function correctForcedTopic(topic, { geoScope, title, summary } = {}) {
+  const text = plain(`${title || ''} ${summary || ''}`);
+  if (topic === 'Medio Oriente') {
+    const country = plain(geoScope);
+    // Sin país, "Global" o Argentina (AMIA, la embajada de Israel) no hay de dónde deducir otra región: se respeta a la IA.
+    if (!country || country === 'global' || country === 'argentina') return topic;
+    if (MIDDLE_EAST_COUNTRIES.has(country) || MIDDLE_EAST_WORDS.test(text)) return topic;
+    return regionOfCountry(geoScope) || 'Geopolítica';
+  }
+  if (topic === 'Emprendedores' && WORK_AND_PENSIONS.test(plain(title))) return 'Trabajo y Jubilaciones';
+  return topic;
+}
+
 async function reviewArticlesWithAIBatch(articles = []) {
   if (!Array.isArray(articles) || articles.length === 0) {
     return [];
@@ -90,6 +145,14 @@ REGLAS DE IMPORTANCE SCORE (0 a 100 basado en NOVEDAD y VALOR CONVERSACIONAL):
 
 LISTA DE CATEGORÍAS Y SUBTEMAS OFICIALES:
 ${buildCategoryListText()}
+
+QUÉ ENTRA EN LOS SUBTEMAS QUE MÁS SE CONFUNDEN (un subtema oficial es una promesa al lector: quien eligió "Medio Oriente" no quiere un choque en Siberia):
+- "Medio Oriente": Israel, Palestina (Gaza, Cisjordania), Irán, Líbano, Siria, Irak, Yemen, Jordania, Arabia Saudita y los países del Golfo. NO Afganistán, Birmania, Taiwán, Rusia, México ni Estados Unidos, salvo que la nota trate de esa región.
+- "América Latina" / "Europa" / "EEUU": hechos que ocurren en esa región (México y Colombia son América Latina; Rusia y Ucrania, Europa).
+- "Conflictos": guerras y violencia armada en cualquier lugar. "Geopolítica": relaciones entre países, cumbres, sanciones, diplomacia.
+- "Emprendedores": startups, pymes, emprendimientos y quienes los crean. NO jubilaciones, ANSES, AUH, aguinaldo, salarios ni empleo: para eso usá la etiqueta libre "Trabajo y Jubilaciones".
+- "Ciencia y Espacio": investigación científica, salud desde la ciencia, astronomía y exploración espacial. NO ciberataques ni seguridad informática: para eso usá la etiqueta libre "Ciberseguridad".
+- Si una nota no encaja claramente en un subtema oficial, preferí una etiqueta libre antes que forzarla en uno que no le corresponde.
 
 REGLAS DE CLASIFICACIÓN:
 1. "category": DEBE ser una de las Categorías Oficiales.
@@ -182,6 +245,17 @@ ${JSON.stringify(payload, null, 2)}
       else topic = 'Geopolítica';
     }
 
+    const source = articles[item.id] || {};
+    const corrected = correctForcedTopic(topic, {
+      geoScope,
+      title: source.title,
+      summary: toPlainText(source.rawSummary || source.contentSnippet || '', { maxChars: CLASSIFIER_SUMMARY_CHARS }),
+    });
+    if (corrected !== topic) {
+      topic = corrected;
+      if (TOPIC_TO_CATEGORY.has(topic)) category = TOPIC_TO_CATEGORY.get(topic);
+    }
+
     reviewMap.set(item.id, {
       category,
       topic,
@@ -241,6 +315,7 @@ ${JSON.stringify(payload, null, 2)}
 }
 
 module.exports = {
+  correctForcedTopic,
   reviewArticlesWithAIBatch,
   CLASSIFIER_SUMMARY_CHARS,
 };

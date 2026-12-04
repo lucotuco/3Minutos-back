@@ -496,6 +496,20 @@ router.get(
 
       const deliveryDate = getLocalDateString(new Date());
 
+      // Usuario dormido (utils/appActivity.js): el digest de hoy no se armó por adelantado. Volvió a abrir la app:
+      // se arma ahora, en el mismo run (que pasa a 'prepared'). Si ya estaba armado, este findOne no encuentra nada.
+      const deferredRun = await UserDeliveryRun.findOne({
+        userId: user._id,
+        deliveryDate,
+        status: 'deferred',
+      }).lean();
+
+      if (deferredRun) {
+        const digest = await buildDigestForUser(user._id);
+        await savePreparedDigestRun(user, digest, deliveryDate);
+        return res.json(digest);
+      }
+
       const todaysPreparedRun = await UserDeliveryRun.findOne({
         userId: user._id,
         deliveryDate,

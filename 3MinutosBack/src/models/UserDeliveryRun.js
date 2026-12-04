@@ -20,7 +20,8 @@ const UserDeliveryRunSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['created', 'preparing', 'prepared', 'sent', 'error'],
+      // deferred: usuario dormido (utils/appActivity.js): no se armó el digest; se arma cuando abra la app.
+      enum: ['created', 'preparing', 'prepared', 'deferred', 'sent', 'error'],
       default: 'created',
       index: true,
     },

@@ -53,7 +53,7 @@ function instalarStub(relPath, exports) {
  * @param {{hoy?:object, ultimo?:object, rearmar?:Function}} esc
  */
 function montar(esc = {}) {
-  const registro = { updateOne: [], rearmados: [], articulosPedidos: [], audiosGenerados: 0, saveShown: [] };
+  const registro = { updateOne: [], rearmados: [], articulosPedidos: [], audiosGenerados: 0, saveShown: [], guardados: [] };
 
   const usuario = {
     _id: USER_ID, name: 'Lucas', isActive: true, deliveryTime: '08:00', topics: ['Fútbol', 'Economía', 'river plate'],
@@ -62,9 +62,12 @@ function montar(esc = {}) {
 
   instalarStub('models/UserPreference.js', { findById: (id) => consulta(String(id) === USER_ID ? usuario : null) });
   instalarStub('models/UserDeliveryRun.js', {
-    findOne: (filtro) => consulta(filtro.deliveryDate ? (esc.hoy || null) : (esc.ultimo || null)),
+    findOne: (filtro) => {
+      if (filtro.status === 'deferred') return consulta(esc.diferido || null);
+      return consulta(filtro.deliveryDate ? (esc.hoy || null) : (esc.ultimo || null));
+    },
+    findOneAndUpdate: (filtro, update) => { registro.guardados.push({ filtro, update }); return consulta({}); },
     updateOne: async (filtro, update) => { registro.updateOne.push({ filtro, update }); return { matchedCount: 1 }; },
-    findOneAndUpdate: () => consulta({}),
   });
   instalarStub('models/UserShownArticle.js', { find: () => consulta([]), deleteMany: async () => {} });
   instalarStub('models/DigestTestLog.js', { create: async () => {}, deleteMany: async () => {} });
@@ -284,5 +287,25 @@ test('POST mark-shown: sigue guardando lo que manda la app', async () => {
     assert.equal(r.status, 200);
     assert.equal(t.registro.saveShown.length, 1);
     assert.equal(t.registro.saveShown[0][2].shownDate, '2026-10-15');
+  } finally { await t.cerrar(); restaurar(); }
+});
+
+// ================================================================ usuario dormido (utils/appActivity.js)
+test('GET digest con el run de hoy en "deferred" (usuario dormido): se arma en el momento y se guarda como prepared', async () => {
+  const restaurar = silenciar();
+  const nuevo = nested([item('Fútbol', 1), item('Economía', 2), item('river plate', 3)]);
+  const t = await montar({
+    diferido: { _id: '65f1a2b3c4d5e6f7081900bb', userId: USER_ID, status: 'deferred', digest: null },
+    ultimo: corrida(hace(24 * 20), nested([item('Fútbol', 480)])),
+    rearmar: async () => nuevo,
+  });
+  try {
+    const r = await t.get(`/users/${USER_ID}/digest`);
+    assert.equal(r.status, 200);
+    assert.deepEqual(urlsDe(r.body), urlsDe(nuevo), 'entrega el digest recién armado, no el viejo');
+    assert.equal(t.registro.rearmados.length, 1);
+    assert.equal(t.registro.rearmados[0].opciones, undefined, 'armado completo, en primer plano');
+    assert.equal(t.registro.guardados.length, 1);
+    assert.equal(t.registro.guardados[0].update.$set.status, 'prepared');
   } finally { await t.cerrar(); restaurar(); }
 });

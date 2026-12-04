@@ -79,11 +79,11 @@ async function sendPreparedDigestNotifications({ now = new Date() } = {}) {
     const today = getLocalDateString(now);
 
     const runs = await UserDeliveryRun.find({
-      status: 'prepared',
+      // deferred: usuario dormido sin digest armado; se le avisa igual y el digest se arma cuando abra la app.
+      $or: [{ status: 'prepared', digest: { $ne: null } }, { status: 'deferred' }],
       notificationSentAt: null,
       notificationSkippedAt: null,
       deliveryDate: today,
-      digest: { $ne: null },
     })
       .sort({ deliveryTime: 1, preparedAt: 1, createdAt: 1 })
       .limit(100);

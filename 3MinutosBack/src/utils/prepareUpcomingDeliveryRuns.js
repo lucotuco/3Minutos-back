@@ -1,6 +1,7 @@
 const UserPreference = require('../models/UserPreference');
 const UserDeliveryRun = require('../models/UserDeliveryRun');
 const { buildDigestForUser } = require('./buildDigestForUser');
+const { isDormant, lastAppOpenByUser } = require('./appActivity');
 
 const {
   getLocalDateString,
@@ -37,6 +38,14 @@ async function prepareUpcomingDeliveryRuns({
   });
 
   const results = [];
+
+  // Quién no abre la app hace semanas: a esos no se les arma el digest ahora (ver appActivity.js).
+  let lastOpen = new Map();
+  try {
+    lastOpen = await lastAppOpenByUser(usersInWindow.map((u) => u._id));
+  } catch (error) {
+    console.error('No se pudo leer la última apertura de la app; se arma el digest a todos:', error.message);
+  }
 
   for (const user of usersInWindow) {
     let run;
@@ -89,6 +98,21 @@ async function prepareUpcomingDeliveryRuns({
           runId: String(deliveryRun._id),
         });
 
+        continue;
+      }
+
+      if (isDormant(user, lastOpen.get(String(user._id)), now.getTime())) {
+        // Sin digest: la notificación sale igual (sendPreparedDigestNotificationsJob) y el digest se arma cuando
+        // abra la app (GET /users/:id/digest).
+        await UserDeliveryRun.updateOne({ _id: deliveryRun._id }, { $set: { status: 'deferred', errorMessage: '' } });
+        results.push({
+          userId: String(user._id),
+          name: user.name,
+          deliveryTime: user.deliveryTime,
+          created: true,
+          status: 'deferred',
+          runId: String(deliveryRun._id),
+        });
         continue;
       }
 
